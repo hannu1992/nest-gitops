@@ -1,0 +1,45 @@
+name: CI - Build & GitOps Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set image tag
+      run: echo "IMAGE_TAG=${GITHUB_SHA::7}" >> $GITHUB_ENV
+
+    - name: Login to Docker Hub
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    - name: Build & push Docker image
+      run: |
+        docker build -t hannumannamdev1992/nest-gitops:${IMAGE_TAG} .
+        docker push hannumannamdev1992/nest-gitops:${IMAGE_TAG}
+
+    - name: Checkout GitOps repo
+      uses: actions/checkout@v4
+      with:
+        repository: hannu1992/nest-gitops-k8s
+        token: ${{ secrets.GITOPS_REPO_TOKEN }}
+        path: gitops
+
+    - name: Update image tag in GitOps repo
+      run: |
+        cd gitops
+        sed -i "s|image: .*|image: hannumannamdev1992/nest-gitops:${IMAGE_TAG}|" deployment.yaml
+        git config user.name "github-actions"
+        git config user.email "ci@github.com"
+        git add deployment.yaml
+        git commit -m "Update image to ${IMAGE_TAG}"
+        git push
